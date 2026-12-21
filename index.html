@@ -1,0 +1,1558 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BIT FRONT - 東部戦線 1-Bit RTS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Share+Tech+Mono&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0e12;
+      color: #e2e8f0;
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+    }
+    .font-mono-tech {
+      font-family: 'Share Tech Mono', monospace;
+    }
+    .tac-panel {
+      background: rgba(13, 18, 25, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      backdrop-filter: blur(8px);
+    }
+    .tac-btn {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .tac-btn:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(244, 63, 94, 0.65);
+    }
+    .tac-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .tac-btn-active {
+      background: rgba(190, 18, 60, 0.35);
+      border-color: #fb7185;
+      box-shadow: 0 0 12px rgba(244, 63, 94, 0.35);
+    }
+    .tac-btn-danger:hover:not(:disabled) {
+      border-color: #f59e0b;
+      background: rgba(180, 83, 9, 0.35);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    ::-webkit-scrollbar {
+      width: 3px;
+      height: 3px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-[100dvh] overflow-hidden flex flex-col-reverse md:flex-row bg-[#0b0e12]">
+
+  <!-- スマホでは下部ドック / PCでは左サイドバー -->
+  <aside class="tac-panel z-20 w-full md:w-64 shrink-0 flex flex-col gap-1.5 md:gap-2 p-2 md:p-2.5 border-t md:border-t-0 md:border-r border-slate-700/60">
+    <!-- タイトル & リソース -->
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-1.5">
+      <div class="flex items-center gap-2">
+        <div>
+          <div class="text-[9px] md:text-[10px] tracking-[0.2em] text-rose-400 font-mono-tech leading-none">EASTERN FRONT 1944</div>
+          <h1 class="text-xs md:text-sm font-bold tracking-wider text-slate-100">BIT FRONT</h1>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <div class="text-right">
+          <div class="text-[8px] md:text-[9px] text-slate-400 leading-none">指令PT</div>
+          <div id="points-display" class="font-mono-tech text-sm md:text-lg font-bold text-amber-400 leading-none">150 PT</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作モード切替（スマホでは大きめのタップ領域） -->
+    <div class="grid grid-cols-3 gap-1">
+      <button id="mode-select" class="tac-btn tac-btn-active rounded py-2 md:py-1.5 text-[11px] md:text-[10px] font-semibold">範囲選択</button>
+      <button id="mode-move" class="tac-btn rounded py-2 md:py-1.5 text-[11px] md:text-[10px] font-semibold">移動指示</button>
+      <button id="btn-select-all" class="tac-btn rounded py-2 md:py-1.5 text-[11px] md:text-[10px] font-semibold">全軍選択</button>
+    </div>
+
+    <!-- スマホ向けクイック進軍ボタン（選択中・全軍を拠点へ即移動） -->
+    <div class="grid grid-cols-3 gap-1">
+      <button id="btn-go-a" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-bold text-amber-300">→ 拠点A</button>
+      <button id="btn-go-b" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-bold text-amber-300">→ 拠点B</button>
+      <button id="btn-go-c" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-bold text-amber-300">→ 拠点C</button>
+    </div>
+
+      <div class="flex md:flex-col gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <button id="buy-infantry" class="tac-btn shrink-0 w-36 md:w-full flex items-center justify-between p-2 rounded text-left">
+          <div class="flex items-center gap-1.5 md:gap-2">
+            <span id="icon-inf" class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+            <div>
+              <div id="label-inf" class="text-[10px] md:text-[11px] font-semibold text-slate-100 leading-tight">歩兵大隊 (60名)</div>
+              <div id="sub-inf" class="hidden md:block text-[9px] text-slate-400">人海戦術・超大量展開</div>
+            </div>
+          </div>
+          <span id="cost-inf" class="font-mono-tech text-[10px] md:text-[11px] font-bold text-amber-400 ml-1">30</span>
+        </button>
+
+        <button id="buy-at" class="tac-btn shrink-0 w-36 md:w-full flex items-center justify-between p-2 rounded text-left">
+          <div class="flex items-center gap-1.5 md:gap-2">
+            <span id="icon-at" class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 border border-rose-500 shrink-0"></span>
+            <div>
+              <div id="label-at" class="text-[10px] md:text-[11px] font-semibold text-slate-100 leading-tight">対戦車班 (12名)</div>
+              <div id="sub-at" class="hidden md:block text-[9px] text-slate-400">ドイツ重戦車への対抗策</div>
+            </div>
+          </div>
+          <span id="cost-at" class="font-mono-tech text-[10px] md:text-[11px] font-bold text-amber-400 ml-1">50</span>
+        </button>
+
+        <button id="buy-tank" class="tac-btn shrink-0 w-36 md:w-full flex items-center justify-between p-2 rounded text-left">
+          <div class="flex items-center gap-1.5 md:gap-2">
+            <span id="icon-tank" class="inline-block w-3.5 h-2.5 rounded-[1px] bg-rose-600 border border-rose-200 shrink-0"></span>
+            <div>
+              <div id="label-tank" class="text-[10px] md:text-[11px] font-semibold text-slate-100 leading-tight">T-34 中戦車</div>
+              <div id="sub-tank" class="hidden md:block text-[9px] text-slate-400">機動力と数の優位で対抗</div>
+            </div>
+          </div>
+          <span id="cost-tank" class="font-mono-tech text-[10px] md:text-[11px] font-bold text-amber-400 ml-1">90</span>
+        </button>
+
+        <button id="buy-is2" class="tac-btn shrink-0 w-36 md:w-full flex items-center justify-between p-2 rounded text-left">
+          <div class="flex items-center gap-1.5 md:gap-2">
+            <span id="icon-heavy" class="inline-block w-4 h-3 rounded-[1px] bg-red-800 border border-amber-300 shrink-0"></span>
+            <div>
+              <div id="label-heavy" class="text-[10px] md:text-[11px] font-semibold text-rose-200 leading-tight">IS-2 重戦車</div>
+              <div id="sub-heavy" class="hidden md:block text-[9px] text-slate-400">122mm砲搭載・ティーガー殺し</div>
+            </div>
+          </div>
+          <span id="cost-heavy" class="font-mono-tech text-[10px] md:text-[11px] font-bold text-amber-400 ml-1">160</span>
+        </button>
+
+        <button id="buy-artillery" class="tac-btn tac-btn-danger shrink-0 w-36 md:w-full flex items-center justify-between p-2 rounded text-left">
+          <div class="flex items-center gap-1.5 md:gap-2">
+            <span class="inline-block w-3 h-3 rounded-full bg-amber-500 border border-red-500 shrink-0"></span>
+            <div>
+              <div id="label-art" class="text-[10px] md:text-[11px] font-semibold text-amber-200 leading-tight">カチューシャ砲撃</div>
+              <div id="sub-art" class="hidden md:block text-[9px] text-slate-400">指定地点へ猛烈なロケット弾幕</div>
+            </div>
+          </div>
+          <span id="cost-art" class="font-mono-tech text-[10px] md:text-[11px] font-bold text-amber-400 ml-1">100</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 戦況・兵力・ユーティリティ -->
+    <div class="mt-auto pt-1.5 border-t border-slate-700/60 flex flex-col gap-1">
+      <div class="flex justify-between items-center text-[10px]">
+        <span class="text-rose-400 font-semibold">ソ連: <span id="blue-count" class="font-mono-tech">0</span></span>
+        <span id="flags-status" class="flex items-center gap-2 text-[10px] font-mono-tech text-slate-300">
+          <span>A:-</span><span>B:-</span><span>C:-</span>
+        </span>
+        <span class="text-slate-300 font-semibold">ドイツ: <span id="red-count" class="font-mono-tech">0</span></span>
+      </div>
+      <div class="w-full h-1.5 md:h-2 bg-slate-800 rounded overflow-hidden flex">
+        <div id="power-bar-blue" class="h-full bg-rose-500 transition-all duration-200" style="width: 50%"></div>
+        <div id="power-bar-red" class="h-full bg-slate-400 transition-all duration-200 ml-auto" style="width: 50%"></div>
+      </div>
+
+      <!-- 速度 & ユーティリティ -->
+      <div class="grid grid-cols-4 gap-1 pt-0.5">
+        <button id="btn-pause" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-semibold">停止</button>
+        <button id="btn-speed" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-mono-tech">1x</button>
+        <button id="btn-newmap" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-semibold">新市街</button>
+        <button id="btn-mute" class="tac-btn rounded py-1.5 md:py-1 text-[10px] font-semibold">音ON</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右側（スマホでは上側メイン）：戦場キャンバス -->
+  <main class="relative flex-1 min-h-0 bg-[#0b0e12] overflow-hidden">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 通知トースト -->
+    <div id="toast" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded bg-slate-900/90 border border-amber-400/50 text-amber-200 text-[11px] md:text-xs font-semibold shadow-lg opacity-0 transition-opacity duration-300 whitespace-nowrap"></div>
+
+    <!-- タイトルオーバーレイ -->
+    <div id="title-overlay" class="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+      <div class="tac-panel rounded-xl max-w-sm w-full p-5 text-center border border-slate-600/80 shadow-2xl">
+        <div class="text-[10px] tracking-[0.28em] text-rose-400 font-mono-tech mb-1">EASTERN FRONT 1944</div>
+        <h2 class="text-2xl md:text-3xl font-bold tracking-widest text-white mb-2">BIT FRONT</h2>
+        <p class="text-[11px] md:text-xs text-slate-300 leading-relaxed mb-4">
+          1つのドットが1人の兵士。<br>
+          大量の赤軍歩兵と <strong class="text-rose-300">IS-2 重戦車</strong>、または <strong class="text-slate-200">ティーガー重戦車</strong> を擁するドイツ軍を指揮し、市街地拠点 A・B・C を奪取せよ！
+        </p>
+        <div class="grid grid-cols-2 gap-2 mb-4">
+          <button id="pick-soviet" class="tac-btn tac-btn-active py-2.5 rounded-lg text-xs font-bold border border-rose-500/60">
+            <div class="text-rose-300">ソ連軍で出撃</div>
+            <div class="text-[9px] text-slate-400 font-normal">人海戦術 / IS-2 / カチューシャ</div>
+          </button>
+          <button id="pick-german" class="tac-btn py-2.5 rounded-lg text-xs font-bold border border-slate-500/60">
+            <div class="text-slate-200">ドイツ軍で出撃</div>
+            <div class="text-[9px] text-slate-400 font-normal">戦車主体 / ティーガー / 集中砲撃</div>
+          </button>
+        </div>
+        <button id="btn-start" class="w-full py-3 rounded-lg bg-rose-600 hover:bg-rose-500 active:scale-[0.99] text-white font-bold tracking-[0.2em] text-base shadow-lg shadow-rose-900/50 transition cursor-pointer">
+          作戦開始
+        </button>
+        <div class="mt-3 text-[10px] text-slate-400 text-left bg-slate-900/70 p-2 rounded border border-slate-700/60">
+          ・<strong>スマホ</strong>: 下の「範囲選択」「移動指示」を切替えて操作<br>
+          ・<strong>増援</strong>: 下のボタンを左右にスワイプして選択
+        </div>
+      </div>
+    </div>
+
+    <!-- 勝敗オーバーレイ -->
+    <div id="result-overlay" class="hidden absolute inset-0 z-30 items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+      <div class="tac-panel rounded-xl max-w-sm w-full p-6 text-center border border-slate-600">
+        <div class="text-[10px] font-mono-tech tracking-[0.25em] text-slate-400 mb-1">OPERATION REPORT</div>
+        <h2 id="result-title" class="text-3xl font-bold text-rose-400 mb-2">勝利</h2>
+        <p id="result-desc" class="text-xs text-slate-300 mb-5">市街地の全拠点を制圧しました。</p>
+        <button id="btn-retry" class="w-full py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold tracking-widest transition cursor-pointer">
+          再出撃
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * BIT FRONT - 東部戦線 1-Bit RTS (完全版)
+     * ソ連軍（プレイヤー） vs ドイツ軍（AI）
+     */
+
+    const WORLD_W = 1200;
+    const WORLD_H = 800;
+    const BLUE_HQ = { x: 90, y: WORLD_H / 2 };
+    const RED_HQ = { x: WORLD_W - 90, y: WORLD_H / 2 };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // 永続デカール用（クレーター・血痕・戦車残骸）
+    const decalCanvas = document.createElement('canvas');
+    decalCanvas.width = WORLD_W;
+    decalCanvas.height = WORLD_H;
+    const decalCtx = decalCanvas.getContext('2d');
+
+    // 簡易Web Audio APIサウンド
+    const sfx = {
+      ctx: null,
+      muted: false,
+      lastShot: 0,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playShot(isHeavy = false) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (!isHeavy && now - this.lastShot < 0.06) return;
+        this.lastShot = now;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = isHeavy ? 'sawtooth' : 'square';
+        osc.frequency.setValueAtTime(isHeavy ? 140 : 420 + Math.random() * 120, now);
+        osc.frequency.exponentialRampToValueAtTime(40, now + (isHeavy ? 0.14 : 0.04));
+        gain.gain.setValueAtTime(isHeavy ? 0.07 : 0.02, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.15 : 0.05));
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + (isHeavy ? 0.16 : 0.06));
+      },
+      playExplosion(power = 0.6) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(22, now + 0.35 * power);
+        gain.gain.setValueAtTime(0.14 * power, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38 * power);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4 * power);
+      },
+      playOrder() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+    };
+
+    // --- ユーティリティ ---
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.opacity = '1';
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+    }
+
+    // --- ゲーム状態 ---
+    let units = [];
+    let projectiles = [];
+    let particles = [];
+    let markers = [];
+    let rockets = [];
+    let buildings = [];
+    let parks = [];
+    let trees = [];
+    let flags = [];
+
+    let bluePoints = 150;
+    let redPoints = 150;
+    let aiTimer = 0;
+    let autoArtilleryBlueTimer = 3.0;
+    let autoArtilleryRedTimer = 3.5;
+    let paused = false;
+    let gameState = 'title'; // 'title' | 'playing' | 'ended'
+    let playerTeam = 'blue'; // 'blue' (ソ連) | 'red' (ドイツ)
+    let gameSpeed = 1;
+    let inputMode = 'select'; // 'select' | 'move' | 'artillery'
+
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let dragEnd = { x: 0, y: 0 };
+
+    const view = { scale: 1, offsetX: 0, offsetY: 0 };
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      const cw = Math.max(1, parent.clientWidth);
+      const ch = Math.max(1, parent.clientHeight);
+      canvas.width = cw;
+      canvas.height = ch;
+      const scaleX = cw / WORLD_W;
+      const scaleY = ch / WORLD_H;
+      view.scale = Math.min(scaleX, scaleY);
+      view.offsetX = (cw - WORLD_W * view.scale) / 2;
+      view.offsetY = (ch - WORLD_H * view.scale) / 2;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function screenToWorld(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left - view.offsetX) / view.scale,
+        y: (clientY - rect.top - view.offsetY) / view.scale
+      };
+    }
+
+    function generateMap() {
+      buildings = [];
+      parks = [];
+      trees = [];
+      decalCtx.clearRect(0, 0, WORLD_W, WORLD_H);
+
+      flags = [
+        { id: 'A', x: WORLD_W * 0.5, y: 155, radius: 52, owner: null, progress: 0 },
+        { id: 'B', x: WORLD_W * 0.5, y: 400, radius: 58, owner: null, progress: 0 },
+        { id: 'C', x: WORLD_W * 0.5, y: 645, radius: 52, owner: null, progress: 0 }
+      ];
+
+      // 公園
+      parks.push({ x: 335, y: 290, w: 80, h: 72 });
+      parks.push({ x: 785, y: 440, w: 80, h: 72 });
+
+      parks.forEach(p => {
+        for (let i = 0; i < 6; i++) {
+          trees.push({
+            x: p.x + rand(12, p.w - 12),
+            y: p.y + rand(12, p.h - 12),
+            r: rand(5, 8)
+          });
+        }
+      });
+
+      // 街区ごとの建物生成
+      const blocksX = [
+        [220, 290], [340, 410], [460, 550],
+        [650, 740], [790, 860], [910, 980]
+      ];
+      const blocksY = [
+        [45, 130], [180, 245], [295, 355],
+        [445, 510], [560, 620], [670, 755]
+      ];
+      const colors = ['#334155', '#3b4252', '#2f3a4a', '#3f3f46'];
+
+      for (const [x1, x2] of blocksX) {
+        for (const [y1, y2] of blocksY) {
+          // 公園と重なる場所はスキップ
+          if (parks.some(p => x1 < p.x + p.w && x2 > p.x && y1 < p.y + p.h && y2 > p.y)) continue;
+          if (Math.random() < 0.16) continue;
+          const pad = 4;
+          buildings.push({
+            x: x1 + pad,
+            y: y1 + pad,
+            w: (x2 - x1) - pad * 2,
+            h: (y2 - y1) - pad * 2,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            roofType: Math.floor(Math.random() * 3),
+            damaged: Math.random() < 0.35
+          });
+        }
+      }
+    }
+
+    function createUnit(team, type, x, y) {
+      const isSoviet = team === 'blue';
+      let hp = 24, radius = 3.2, speed = 42, range = 115, damage = 6, fireRate = 0.7;
+
+      if (type === 'infantry') {
+        hp = isSoviet ? 22 : 34;
+        radius = 3.0;
+        speed = isSoviet ? 44 : 40;
+        range = 110;
+        damage = isSoviet ? 6 : 8;
+        fireRate = 0.72;
+      } else if (type === 'at') {
+        hp = 28;
+        radius = 3.4;
+        speed = 38;
+        range = 155;
+        damage = 38;
+        fireRate = 1.65;
+      } else if (type === 'tank') {
+        hp = isSoviet ? 260 : 300;
+        radius = 10;
+        speed = isSoviet ? 48 : 42;
+        range = 210;
+        damage = 55;
+        fireRate = 1.8;
+      } else if (type === 'is2' || type === 'tiger') {
+        hp = type === 'is2' ? 480 : 500;
+        radius = 13;
+        speed = 34;
+        range = 240;
+        damage = 85;
+        fireRate = 2.15;
+      }
+
+      const angle = isSoviet ? 0 : Math.PI;
+      const unit = {
+        team,
+        type,
+        x: clamp(x, 20, WORLD_W - 20),
+        y: clamp(y, 20, WORLD_H - 20),
+        hp,
+        maxHp: hp,
+        radius,
+        speed,
+        range,
+        damage,
+        fireRate,
+        cooldown: rand(0, fireRate),
+        angle,
+        turretAngle: angle,
+        targetX: null,
+        targetY: null,
+        selected: false,
+        _dead: false
+      };
+      units.push(unit);
+      return unit;
+    }
+
+    function spawnSquad(team, type, cx, cy, count, spread) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * spread;
+        createUnit(team, type, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+    }
+
+    function initMatch() {
+      units = [];
+      projectiles = [];
+      particles = [];
+      markers = [];
+      rockets = [];
+      bluePoints = 150;
+      redPoints = 150;
+      aiTimer = 0;
+      autoArtilleryBlueTimer = 3.0;
+      autoArtilleryRedTimer = 3.5;
+      paused = false;
+      document.getElementById('btn-pause').textContent = '停止';
+      document.getElementById('result-overlay').classList.add('hidden');
+      document.getElementById('result-overlay').classList.remove('flex');
+
+      generateMap();
+
+      // ソ連軍（プレイヤー）初期戦力：超大量の歩兵波＋T-34＋IS-2重戦車
+      spawnSquad('blue', 'infantry', 170, 380, 110, 56);
+      spawnSquad('blue', 'infantry', 170, 165, 55, 42);
+      spawnSquad('blue', 'infantry', 170, 635, 45, 38);
+      spawnSquad('blue', 'at', 155, 420, 14, 26);
+      createUnit('blue', 'tank', 140, 365);
+      createUnit('blue', 'is2', 130, 415);
+
+      // ドイツ軍（AI）初期戦力：少数精鋭の歩兵＋戦車主体
+      spawnSquad('red', 'infantry', WORLD_W - 170, 380, 22, 30);
+      spawnSquad('red', 'infantry', WORLD_W - 170, 630, 12, 24);
+      createUnit('red', 'tank', WORLD_W - 140, 165);
+      createUnit('red', 'tank', WORLD_W - 140, 400);
+      createUnit('red', 'tiger', WORLD_W - 125, 630);
+      createUnit('red', 'tiger', WORLD_W - 125, 220);
+
+      updateUI();
+    }
+
+    // 建物との視線判定（簡易サンプリング）
+    function hasLineOfSight(x1, y1, x2, y2) {
+      const steps = 6;
+      for (let s = 1; s < steps; s++) {
+        const px = x1 + (x2 - x1) * (s / steps);
+        const py = y1 + (y2 - y1) * (s / steps);
+        for (const b of buildings) {
+          if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function resolveBuildingCollision(u) {
+      for (const b of buildings) {
+        const cx = clamp(u.x, b.x, b.x + b.w);
+        const cy = clamp(u.y, b.y, b.y + b.h);
+        const dx = u.x - cx;
+        const dy = u.y - cy;
+        const d = Math.hypot(dx, dy);
+        if (d < u.radius) {
+          if (d > 0.001) {
+            u.x = cx + (dx / d) * u.radius;
+            u.y = cy + (dy / d) * u.radius;
+          } else {
+            u.x = b.x - u.radius;
+          }
+        }
+      }
+    }
+
+    function createExplosion(x, y, radius, damage, team) {
+      sfx.playExplosion(radius > 35 ? 0.9 : 0.55);
+      // クレーターを永続キャンバスへ
+      decalCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      decalCtx.beginPath();
+      decalCtx.arc(x, y, radius * 0.55, 0, Math.PI * 2);
+      decalCtx.fill();
+
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = rand(25, radius * 3.2);
+        particles.push({
+          x, y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          life: rand(0.25, 0.65),
+          maxLife: 0.65,
+          size: rand(2, 5),
+          color: Math.random() < 0.5 ? '#fb923c' : '#fde047'
+        });
+      }
+
+      if (damage > 0) {
+        for (const u of units) {
+          if (team && u.team === team) continue;
+          const d = dist(x, y, u.x, u.y);
+          if (d <= radius) {
+            damageUnit(u, damage * (1 - d / (radius * 1.25)));
+          }
+        }
+      }
+    }
+
+    function damageUnit(u, dmg) {
+      u.hp -= dmg;
+      if (u.hp <= 0 && !u._dead) {
+        u._dead = true;
+        if (u.type === 'tank' || u.type === 'tiger' || u.type === 'is2') {
+          const isHeavy = u.type === 'tiger' || u.type === 'is2';
+          const s = isHeavy ? 1.32 : 1;
+          decalCtx.save();
+          decalCtx.translate(u.x, u.y);
+          decalCtx.rotate(u.angle);
+          decalCtx.fillStyle = '#1f2937';
+          decalCtx.fillRect(-10 * s, -7 * s, 20 * s, 14 * s);
+          decalCtx.strokeStyle = '#111827';
+          decalCtx.lineWidth = 1.5;
+          decalCtx.strokeRect(-10 * s, -7 * s, 20 * s, 14 * s);
+          decalCtx.restore();
+          createExplosion(u.x, u.y, isHeavy ? 44 : 32, 24, null);
+        } else {
+          decalCtx.fillStyle = u.team === 'blue' ? 'rgba(159, 18, 57, 0.45)' : 'rgba(51, 65, 85, 0.5)';
+          decalCtx.fillRect(u.x - 1, u.y - 1, 2, 2);
+        }
+      }
+    }
+
+    function callKatyusha(tx, ty) {
+      const msg = playerTeam === 'blue'
+        ? 'カチューシャ大規模弾幕、目標地点へ発射！'
+        : '88mm・榴弾砲 集中砲撃、目標地点へ発射！';
+      showToast(msg);
+      for (let i = 0; i < 20; i++) {
+        rockets.push({
+          delay: i * 0.1,
+          tx: tx + rand(-95, 95),
+          ty: ty + rand(-80, 80),
+          team: playerTeam,
+          radius: 54,
+          damage: 95
+        });
+      }
+    }
+
+    // 両軍の自動砲撃（占拠したい拠点の周辺を標的、スポーン地点は避ける）
+    function triggerAutoArtillery(team) {
+      // 未制圧・敵支配の拠点を優先して狙う
+      const targetFlags = flags.filter(f => f.owner !== team);
+      const chosenFlag = targetFlags.length > 0
+        ? targetFlags[Math.floor(Math.random() * targetFlags.length)]
+        : flags[Math.floor(Math.random() * flags.length)];
+
+      // 拠点周辺（少し外れた位置）を砲撃中心にする
+      const angle = Math.random() * Math.PI * 2;
+      const offset = rand(20, 90);
+      const tx = clamp(chosenFlag.x + Math.cos(angle) * offset, 220, WORLD_W - 220);
+      const ty = clamp(chosenFlag.y + Math.sin(angle) * offset, 60, WORLD_H - 60);
+
+      const count = team === 'blue' ? 8 : 7;
+      for (let i = 0; i < count; i++) {
+        rockets.push({
+          delay: i * 0.16,
+          tx: clamp(tx + rand(-80, 80), 220, WORLD_W - 220),
+          ty: clamp(ty + rand(-70, 70), 50, WORLD_H - 50),
+          team,
+          radius: team === 'blue' ? 46 : 50,
+          damage: team === 'blue' ? 68 : 75
+        });
+      }
+      markers.push({ x: tx, y: ty, life: 1.1, color: team === 'blue' ? '#f59e0b' : '#cbd5e1' });
+    }
+
+    function updateAI(dt) {
+      aiTimer += dt;
+      if (aiTimer < 2.5) return;
+      aiTimer = 0;
+
+      const aiTeam = playerTeam === 'blue' ? 'red' : 'blue';
+      const aiHQ = aiTeam === 'blue' ? BLUE_HQ : RED_HQ;
+
+      if (aiTeam === 'red') {
+        // ドイツ軍AIの生産ロジック（戦車主体）
+        if (redPoints >= 150 && Math.random() < 0.55) {
+          redPoints -= 150;
+          createUnit('red', 'tiger', aiHQ.x, aiHQ.y + rand(-60, 60));
+        } else if (redPoints >= 90) {
+          redPoints -= 90;
+          createUnit('red', 'tank', aiHQ.x, aiHQ.y + rand(-70, 70));
+        } else if (redPoints >= 40) {
+          redPoints -= 40;
+          spawnSquad('red', 'infantry', aiHQ.x, aiHQ.y + rand(-70, 70), 12, 28);
+        }
+      } else {
+        // ソ連軍AIの生産ロジック（人海戦術＋IS-2）
+        if (bluePoints >= 160 && Math.random() < 0.4) {
+          bluePoints -= 160;
+          createUnit('blue', 'is2', aiHQ.x, aiHQ.y + rand(-60, 60));
+        } else if (bluePoints >= 90 && Math.random() < 0.35) {
+          bluePoints -= 90;
+          createUnit('blue', 'tank', aiHQ.x, aiHQ.y + rand(-70, 70));
+        } else if (bluePoints >= 30) {
+          bluePoints -= 30;
+          spawnSquad('blue', 'infantry', aiHQ.x, aiHQ.y + rand(-70, 70), 45, 42);
+        }
+      }
+
+      // 未制圧・敵拠点へ進軍
+      const targets = flags.filter(f => f.owner !== aiTeam);
+      const goalFlag = targets.length > 0 ? targets[Math.floor(Math.random() * targets.length)] : flags[1];
+      units.forEach(u => {
+        if (u.team === aiTeam && u.targetX === null) {
+          u.targetX = goalFlag.x + rand(-40, 40);
+          u.targetY = goalFlag.y + rand(-40, 40);
+        }
+      });
+    }
+
+    function update(dt) {
+      // ポイント自然増加＋拠点ボーナス
+      let blueFlags = 0, redFlags = 0;
+      flags.forEach(f => {
+        if (f.owner === 'blue') blueFlags++;
+        if (f.owner === 'red') redFlags++;
+      });
+      bluePoints += (5.5 + blueFlags * 3.5) * dt;
+      redPoints += (5.5 + redFlags * 3.2) * dt;
+
+      // 自動砲撃タイマー（両軍・さらに苛烈）
+      autoArtilleryBlueTimer -= dt;
+      if (autoArtilleryBlueTimer <= 0) {
+        autoArtilleryBlueTimer = rand(6.0, 9.0);
+        triggerAutoArtillery('blue');
+      }
+      autoArtilleryRedTimer -= dt;
+      if (autoArtilleryRedTimer <= 0) {
+        autoArtilleryRedTimer = rand(6.5, 9.5);
+        triggerAutoArtillery('red');
+      }
+
+      // カチューシャ & 自動砲撃の着弾処理
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const rk = rockets[i];
+        rk.delay -= dt;
+        if (rk.delay <= 0) {
+          createExplosion(rk.tx, rk.ty, rk.radius || 48, rk.damage || 85, rk.team || 'blue');
+          rockets.splice(i, 1);
+        }
+      }
+
+      // ユニット更新
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        if (u._dead) continue;
+        u.cooldown -= dt;
+
+        // 索敵
+        let bestTarget = null;
+        let bestScore = Infinity;
+        for (let j = 0; j < units.length; j++) {
+          const other = units[j];
+          if (other._dead || other.team === u.team) continue;
+          const d = dist(u.x, u.y, other.x, other.y);
+          if (d <= u.range) {
+            let score = d;
+            if ((u.type === 'tank' || u.type === 'tiger' || u.type === 'is2' || u.type === 'at') &&
+                (other.type === 'tank' || other.type === 'tiger' || other.type === 'is2')) {
+              score *= 0.45;
+            }
+            if (score < bestScore && hasLineOfSight(u.x, u.y, other.x, other.y)) {
+              bestScore = score;
+              bestTarget = other;
+            }
+          }
+        }
+
+        // 射撃
+        if (bestTarget) {
+          const ang = Math.atan2(bestTarget.y - u.y, bestTarget.x - u.x);
+          u.turretAngle = ang;
+          if (u.cooldown <= 0) {
+            u.cooldown = u.fireRate * rand(0.85, 1.15);
+            if (u.type === 'tank' || u.type === 'tiger' || u.type === 'is2') {
+              const isHeavy = u.type === 'tiger' || u.type === 'is2';
+              projectiles.push({
+                type: 'shell',
+                team: u.team,
+                x: u.x + Math.cos(ang) * (isHeavy ? 17 : 12),
+                y: u.y + Math.sin(ang) * (isHeavy ? 17 : 12),
+                vx: Math.cos(ang) * 350,
+                vy: Math.sin(ang) * 350,
+                life: 0.78,
+                damage: u.damage
+              });
+              sfx.playShot(true);
+            } else if (u.type === 'at') {
+              projectiles.push({
+                type: 'at',
+                team: u.team,
+                x: u.x, y: u.y,
+                vx: Math.cos(ang) * 400,
+                vy: Math.sin(ang) * 400,
+                life: 0.42,
+                damage: u.damage
+              });
+              sfx.playShot(true);
+            } else {
+              projectiles.push({
+                type: 'bullet',
+                team: u.team,
+                x: u.x, y: u.y,
+                vx: Math.cos(ang) * 330,
+                vy: Math.sin(ang) * 330,
+                life: 0.36,
+                damage: u.damage
+              });
+              sfx.playShot(false);
+            }
+          }
+        }
+
+        // 移動
+        if (u.targetX !== null && u.targetY !== null) {
+          const dx = u.targetX - u.x;
+          const dy = u.targetY - u.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 8) {
+            u.targetX = null;
+            u.targetY = null;
+          } else {
+            u.angle = Math.atan2(dy, dx);
+            if (!bestTarget) u.turretAngle = u.angle;
+            u.x += (dx / d) * u.speed * dt;
+            u.y += (dy / d) * u.speed * dt;
+          }
+        }
+
+        // 簡易分離（重なり防止）
+        for (let k = i + 1; k < Math.min(units.length, i + 14); k++) {
+          const o = units[k];
+          if (o._dead || o.team !== u.team) continue;
+          const dx = u.x - o.x;
+          const dy = u.y - o.y;
+          const minD = u.radius + o.radius + 1.5;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > 0.001 && d2 < minD * minD) {
+            const d = Math.sqrt(d2);
+            const push = (minD - d) * 0.35;
+            u.x += (dx / d) * push;
+            u.y += (dy / d) * push;
+            o.x -= (dx / d) * push;
+            o.y -= (dy / d) * push;
+          }
+        }
+
+        u.x = clamp(u.x, 12, WORLD_W - 12);
+        u.y = clamp(u.y, 12, WORLD_H - 12);
+        resolveBuildingCollision(u);
+      }
+
+      // 弾丸更新
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+
+        let hit = false;
+        for (const u of units) {
+          if (u._dead || u.team === p.team) continue;
+          if (dist(p.x, p.y, u.x, u.y) <= u.radius + (p.type === 'shell' ? 4 : 2)) {
+            if (p.type === 'shell') {
+              createExplosion(p.x, p.y, 24, p.damage, p.team);
+            } else {
+              const dmg = (u.type === 'tank' || u.type === 'tiger' || u.type === 'is2') ? p.damage * (p.type === 'at' ? 1.0 : 0.06) : p.damage;
+              damageUnit(u, dmg);
+            }
+            hit = true;
+            break;
+          }
+        }
+
+        if (hit || p.life <= 0) projectiles.splice(i, 1);
+      }
+
+      // 死亡ユニット除去
+      units = units.filter(u => !u._dead);
+
+      // パーティクル更新
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // マーカー更新
+      for (let i = markers.length - 1; i >= 0; i--) {
+        markers[i].life -= dt;
+        if (markers[i].life <= 0) markers.splice(i, 1);
+      }
+
+      // 拠点制圧判定
+      flags.forEach(f => {
+        let blueNear = 0, redNear = 0;
+        units.forEach(u => {
+          if (dist(u.x, u.y, f.x, f.y) <= f.radius) {
+            const weight = (u.type === 'tiger' || u.type === 'is2') ? 5 : (u.type === 'tank' ? 3 : 1);
+            if (u.team === 'blue') blueNear += weight;
+            else redNear += weight;
+          }
+        });
+        const diff = blueNear - redNear;
+        if (diff > 0) {
+          f.progress = clamp(f.progress + diff * 4.5 * dt, -100, 100);
+          if (f.progress >= 100 && f.owner !== 'blue') {
+            f.owner = 'blue';
+            showToast(`拠点 ${f.id} をソ連軍が確保！`);
+          }
+        } else if (diff < 0) {
+          f.progress = clamp(f.progress + diff * 4.5 * dt, -100, 100);
+          if (f.progress <= -100 && f.owner !== 'red') {
+            f.owner = 'red';
+            showToast(`警告：拠点 ${f.id} がドイツ軍に奪取されました`);
+          }
+        }
+      });
+
+      // AI更新
+      updateAI(dt);
+
+      // 勝敗チェック（プレイ中）
+      if (gameState === 'playing') {
+        const pOwned = flags.filter(f => f.owner === playerTeam).length;
+        const eTeam = playerTeam === 'blue' ? 'red' : 'blue';
+        const eOwned = flags.filter(f => f.owner === eTeam).length;
+        const pUnits = units.filter(u => u.team === playerTeam).length;
+        const eUnits = units.filter(u => u.team === eTeam).length;
+        if ((pOwned === 3 && eUnits < 5) || eUnits === 0) {
+          endGame(true);
+        } else if ((eOwned === 3 && pUnits < 5) || pUnits === 0) {
+          endGame(false);
+        }
+      }
+    }
+
+    function endGame(victory) {
+      gameState = 'ended';
+      const ov = document.getElementById('result-overlay');
+      ov.classList.remove('hidden');
+      ov.classList.add('flex');
+      const title = document.getElementById('result-title');
+      const desc = document.getElementById('result-desc');
+      if (victory) {
+        title.textContent = '勝利！';
+        title.className = 'text-3xl font-bold text-rose-400 mb-2';
+        desc.textContent = playerTeam === 'blue'
+          ? 'ドイツ軍の戦車部隊を撃破し、市街地を解放しました。'
+          : 'ソ連軍の人海戦術を粉砕し、市街地を完全に制圧しました。';
+      } else {
+        title.textContent = '敗北...';
+        title.className = 'text-3xl font-bold text-slate-300 mb-2';
+        desc.textContent = playerTeam === 'blue'
+          ? 'ドイツ軍の重戦車部隊に戦線を突破されました。'
+          : 'ソ連軍の波状攻撃により防衛線が崩壊しました。';
+      }
+    }
+
+    function render() {
+      const parent = canvas.parentElement;
+      const cw = parent.clientWidth;
+      const ch = parent.clientHeight;
+      ctx.fillStyle = '#0b0e12';
+      ctx.fillRect(0, 0, cw, ch);
+
+      ctx.save();
+      ctx.translate(view.offsetX, view.offsetY);
+      ctx.scale(view.scale, view.scale);
+
+      // 地面（廃墟市街地ベース）
+      ctx.fillStyle = '#181e27';
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // 格子状の道路（歩道＋車道）
+      const vRoads = [195, 315, 435, WORLD_W * 0.5, 765, 885, 1005];
+      const hRoads = [155, 270, 400, 535, 645];
+      // 歩道
+      ctx.fillStyle = '#2b3340';
+      vRoads.forEach(rx => {
+        const w = rx === WORLD_W * 0.5 ? 74 : 34;
+        ctx.fillRect(rx - w / 2, 0, w, WORLD_H);
+      });
+      hRoads.forEach(ry => {
+        const h = ry === 400 ? 80 : 32;
+        ctx.fillRect(0, ry - h / 2, WORLD_W, h);
+      });
+      // アスファルト車道
+      ctx.fillStyle = '#1f2631';
+      vRoads.forEach(rx => {
+        const w = rx === WORLD_W * 0.5 ? 60 : 24;
+        ctx.fillRect(rx - w / 2, 0, w, WORLD_H);
+      });
+      hRoads.forEach(ry => {
+        const h = ry === 400 ? 66 : 22;
+        ctx.fillRect(0, ry - h / 2, WORLD_W, h);
+      });
+      // センターライン
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.16)';
+      ctx.setLineDash([14, 14]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 400); ctx.lineTo(WORLD_W, 400);
+      ctx.moveTo(WORLD_W * 0.5, 0); ctx.lineTo(WORLD_W * 0.5, WORLD_H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 横断歩道（主要交差点）
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+      for (let i = -24; i <= 24; i += 8) {
+        ctx.fillRect(WORLD_W * 0.5 - 42, 400 + i - 2, 10, 4);
+        ctx.fillRect(WORLD_W * 0.5 + 32, 400 + i - 2, 10, 4);
+        ctx.fillRect(WORLD_W * 0.5 + i - 2, 358, 4, 10);
+        ctx.fillRect(WORLD_W * 0.5 + i - 2, 432, 4, 10);
+      }
+
+      // 公園
+      parks.forEach(p => {
+        ctx.fillStyle = '#1c3026';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeStyle = '#334c3e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+        // 園内の小道
+        ctx.strokeStyle = '#2d3748';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + p.h / 2); ctx.lineTo(p.x + p.w, p.y + p.h / 2);
+        ctx.moveTo(p.x + p.w / 2, p.y); ctx.lineTo(p.x + p.w / 2, p.y + p.h);
+        ctx.stroke();
+      });
+
+      // 街路樹・公園の木
+      trees.forEach(t => {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.arc(t.x + 2, t.y + 2, t.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#224231';
+        ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2e5942';
+        ctx.beginPath(); ctx.arc(t.x - 1.5, t.y - 1.5, t.r * 0.55, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // 永続デカール（クレーター・血痕・残骸）
+      ctx.drawImage(decalCanvas, 0, 0);
+
+      // 拠点（A/B/C）
+      flags.forEach(f => {
+        const col = f.owner === 'blue' ? '#f43f5e' : (f.owner === 'red' ? '#94a3b8' : '#f59e0b');
+        ctx.fillStyle = col + '18';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.font = 'bold 20px "Share Tech Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(f.id, f.x, f.y);
+      });
+
+      // 建物（屋上ディテール・窓・影）
+      buildings.forEach(b => {
+        ctx.fillStyle = 'rgba(0,0,0,0.48)';
+        ctx.fillRect(b.x + 5, b.y + 5, b.w, b.h);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = '#526074';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        // 屋上ディテール
+        if (b.roofType === 0) {
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.strokeRect(b.x + 5, b.y + 5, b.w - 10, b.h - 10);
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(b.x + 10, b.y + 10, 8, 8);
+        } else if (b.roofType === 1) {
+          ctx.fillStyle = '#1e2530';
+          ctx.fillRect(b.x + 10, b.y + 10, b.w - 20, b.h - 20);
+          ctx.strokeStyle = '#475569';
+          ctx.strokeRect(b.x + 10, b.y + 10, b.w - 20, b.h - 20);
+        } else {
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(b.x, b.y + b.h / 2);
+          ctx.lineTo(b.x + b.w, b.y + b.h / 2);
+          ctx.stroke();
+        }
+        // 廃墟ダメージ表現
+        if (b.damaged) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+          ctx.fillRect(b.x + b.w - 14, b.y + 2, 12, 10);
+        }
+      });
+
+      // 移動・砲撃マーカー
+      markers.forEach(m => {
+        ctx.globalAlpha = Math.max(0, m.life);
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 2;
+        const r = (1.1 - m.life) * 28 + 6;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+
+      // ユニット描画（歩兵・対戦車班・戦車・重戦車）
+      units.forEach(u => {
+        const isSoviet = u.team === 'blue';
+        const isHeavy = u.type === 'tiger' || u.type === 'is2';
+        const isTank = u.type === 'tank' || isHeavy;
+
+        if (u.selected) {
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(u.x, u.y, u.radius + (isTank ? 5 : 3.5), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (isTank) {
+          const s = isHeavy ? 1.32 : 1.0;
+          ctx.save();
+          ctx.translate(u.x, u.y);
+
+          // 影
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
+          ctx.fillRect(-10 * s + 2, -7 * s + 2, 20 * s, 14 * s);
+
+          // 車体
+          ctx.rotate(u.angle);
+          ctx.fillStyle = isSoviet ? (isHeavy ? '#9f1239' : '#e11d48') : (isHeavy ? '#475569' : '#64748b');
+          ctx.fillRect(-10 * s, -7 * s, 20 * s, 14 * s);
+          ctx.strokeStyle = isSoviet ? (isHeavy ? '#fde68a' : '#fecdd3') : '#cbd5e1';
+          ctx.lineWidth = isHeavy ? 1.3 : 1;
+          ctx.strokeRect(-10 * s, -7 * s, 20 * s, 14 * s);
+          ctx.restore();
+
+          // 回転砲塔 & 砲身
+          ctx.save();
+          ctx.translate(u.x, u.y);
+          ctx.rotate(u.turretAngle);
+          ctx.fillStyle = isSoviet ? (isHeavy ? '#881337' : '#be123c') : (isHeavy ? '#334155' : '#475569');
+          ctx.fillRect(-5 * s, -4.5 * s, 10 * s, 9 * s);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-5 * s, -4.5 * s, 10 * s, 9 * s);
+
+          // 砲身
+          ctx.fillStyle = isSoviet ? (isHeavy ? '#fde047' : '#fda4af') : '#e2e8f0';
+          ctx.fillRect(3 * s, -1.5 * s, (isHeavy ? 13 : 10) * s, 3 * s);
+          ctx.restore();
+
+          // 戦車HPバー（ダメージ時）
+          if (u.hp < u.maxHp) {
+            const bw = 20 * s;
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(u.x - bw / 2, u.y - 13 * s, bw, 3);
+            ctx.fillStyle = isSoviet ? '#fb7185' : '#94a3b8';
+            ctx.fillRect(u.x - bw / 2, u.y - 13 * s, bw * Math.max(0, u.hp / u.maxHp), 3);
+          }
+        } else if (u.type === 'at') {
+          ctx.fillStyle = isSoviet ? '#fbbf24' : '#f97316';
+          ctx.fillRect(u.x - 2.2, u.y - 2.2, 4.4, 4.4);
+          ctx.strokeStyle = isSoviet ? '#be123c' : '#334155';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(u.x - 2.2, u.y - 2.2, 4.4, 4.4);
+        } else {
+          ctx.fillStyle = isSoviet ? '#fb7185' : '#cbd5e1';
+          ctx.fillRect(u.x - 1.8, u.y - 1.8, 3.6, 3.6);
+        }
+      });
+
+      // 弾道トレーサー
+      projectiles.forEach(p => {
+        ctx.strokeStyle = p.type === 'shell' ? '#fde047' : (p.type === 'at' ? '#fb923c' : (p.team === 'blue' ? '#fda4af' : '#e2e8f0'));
+        ctx.lineWidth = p.type === 'shell' ? 2.6 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 0.025, p.y - p.vy * 0.025);
+        ctx.stroke();
+      });
+
+      // パーティクル
+      particles.forEach(pt => {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        ctx.globalAlpha = 1;
+      });
+
+      // 範囲選択ボックス
+      if (isDragging && inputMode === 'select') {
+        const rx = Math.min(dragStart.x, dragEnd.x);
+        const ry = Math.min(dragStart.y, dragEnd.y);
+        const rw = Math.abs(dragEnd.x - dragStart.x);
+        const rh = Math.abs(dragEnd.y - dragStart.y);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
+
+      ctx.restore();
+    }
+
+    function updateUI() {
+      const bCount = units.filter(u => u.team === 'blue').length;
+      const rCount = units.filter(u => u.team === 'red').length;
+      const myPts = playerTeam === 'blue' ? bluePoints : redPoints;
+      document.getElementById('points-display').textContent = `${Math.floor(myPts)} PT`;
+      document.getElementById('blue-count').textContent = bCount;
+      document.getElementById('red-count').textContent = rCount;
+
+      const total = Math.max(1, bCount + rCount);
+      document.getElementById('power-bar-blue').style.width = `${(bCount / total) * 100}%`;
+      document.getElementById('power-bar-red').style.width = `${(rCount / total) * 100}%`;
+
+      document.getElementById('flags-status').innerHTML = flags.map(f => {
+        const sym = f.owner === 'blue' ? '<span class="text-rose-400">ソ</span>' : (f.owner === 'red' ? '<span class="text-slate-300">独</span>' : '-');
+        return `<span>${f.id}: ${sym}</span>`;
+      }).join('');
+
+      if (playerTeam === 'blue') {
+        document.getElementById('buy-infantry').disabled = myPts < 30;
+        document.getElementById('buy-at').disabled = myPts < 50;
+        document.getElementById('buy-tank').disabled = myPts < 90;
+        document.getElementById('buy-is2').disabled = myPts < 160;
+        document.getElementById('buy-artillery').disabled = myPts < 100;
+      } else {
+        document.getElementById('buy-infantry').disabled = myPts < 40;
+        document.getElementById('buy-at').disabled = myPts < 55;
+        document.getElementById('buy-tank').disabled = myPts < 90;
+        document.getElementById('buy-is2').disabled = myPts < 150;
+        document.getElementById('buy-artillery').disabled = myPts < 100;
+      }
+    }
+
+    function applyFactionUI() {
+      const isSoviet = playerTeam === 'blue';
+      const titleEl = document.getElementById('faction-menu-title');
+      const subEl = document.getElementById('faction-menu-sub');
+      if (titleEl) titleEl.textContent = isSoviet ? 'ソ連軍 増援要請' : 'ドイツ軍 増援要請';
+      if (subEl) subEl.textContent = isSoviet ? '人海戦術・重戦車' : '精鋭歩兵・重戦車';
+
+      document.getElementById('label-inf').textContent = isSoviet ? '歩兵大隊 (60名)' : '歩兵小隊 (18名)';
+      document.getElementById('sub-inf').textContent = isSoviet ? '人海戦術・超大量展開' : '高耐久の国防軍歩兵';
+      document.getElementById('cost-inf').textContent = isSoviet ? '30 PT' : '40 PT';
+
+      document.getElementById('label-at').textContent = isSoviet ? '対戦車ライフル班 (12名)' : 'パンツァーシュレック (8名)';
+      document.getElementById('sub-at').textContent = isSoviet ? 'ドイツ重戦車への対抗策' : 'IS-2・T-34への対抗策';
+      document.getElementById('cost-at').textContent = isSoviet ? '50 PT' : '55 PT';
+
+      document.getElementById('label-tank').textContent = isSoviet ? 'T-34 中戦車 (1両)' : 'IV号戦車 (1両)';
+      document.getElementById('sub-tank').textContent = isSoviet ? '機動力と数の優位で対抗' : '安定した装甲と主砲';
+      document.getElementById('cost-tank').textContent = '90 PT';
+
+      document.getElementById('label-heavy').textContent = isSoviet ? 'IS-2 重戦車 (1両)' : 'ティーガー重戦車 (1両)';
+      document.getElementById('sub-heavy').textContent = isSoviet ? '122mm砲搭載・ティーガー殺し' : '88mm砲搭載・重装甲';
+      document.getElementById('cost-heavy').textContent = isSoviet ? '160 PT' : '150 PT';
+
+      document.getElementById('label-art').textContent = isSoviet ? 'カチューシャ砲撃支援' : '88mm・榴弾砲 集中砲撃';
+      document.getElementById('sub-art').textContent = isSoviet ? '指定地点へ猛烈なロケット弾幕' : '指定地点へ猛烈な重砲弾幕';
+    }
+
+    function issueMoveOrder(wx, wy) {
+      let moved = false;
+      units.forEach(u => {
+        if (u.team === playerTeam && u.selected) {
+          u.targetX = wx + rand(-22, 22);
+          u.targetY = wy + rand(-22, 22);
+          moved = true;
+        }
+      });
+      if (moved) {
+        markers.push({ x: wx, y: wy, life: 0.7, color: playerTeam === 'blue' ? '#fb7185' : '#cbd5e1' });
+        sfx.playOrder();
+      }
+    }
+
+    // 入力イベント
+    function handlePointerDown(e) {
+      if (gameState !== 'playing') return;
+      sfx.init();
+      const pt = e.touches ? e.touches[0] : e;
+      const wp = screenToWorld(pt.clientX, pt.clientY);
+
+      if (e.button === 2) {
+        issueMoveOrder(wp.x, wp.y);
+        return;
+      }
+
+      if (inputMode === 'artillery') {
+        const myPts = playerTeam === 'blue' ? bluePoints : redPoints;
+        if (myPts >= 100) {
+          if (playerTeam === 'blue') bluePoints -= 100;
+          else redPoints -= 100;
+          callKatyusha(wp.x, wp.y);
+          markers.push({ x: wp.x, y: wp.y, life: 1.0, color: '#f59e0b' });
+          setInputMode('select');
+          updateUI();
+        }
+        return;
+      }
+
+      if (inputMode === 'move') {
+        issueMoveOrder(wp.x, wp.y);
+        return;
+      }
+
+      isDragging = true;
+      dragStart = wp;
+      dragEnd = wp;
+    }
+
+    function handlePointerMove(e) {
+      if (!isDragging) return;
+      const pt = e.touches ? e.touches[0] : e;
+      dragEnd = screenToWorld(pt.clientX, pt.clientY);
+    }
+
+    function handlePointerUp(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      const minX = Math.min(dragStart.x, dragEnd.x);
+      const maxX = Math.max(dragStart.x, dragEnd.x);
+      const minY = Math.min(dragStart.y, dragEnd.y);
+      const maxY = Math.max(dragStart.y, dragEnd.y);
+
+      if (maxX - minX < 8 && maxY - minY < 8) {
+        issueMoveOrder(dragEnd.x, dragEnd.y);
+        return;
+      }
+
+      let count = 0;
+      units.forEach(u => {
+        if (u.team === playerTeam) {
+          u.selected = (u.x >= minX && u.x <= maxX && u.y >= minY && u.y <= maxY);
+          if (u.selected) count++;
+        }
+      });
+      if (count > 0) showToast(`${count} ユニットを選択`);
+    }
+
+    canvas.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('touchstart', e => { e.preventDefault(); handlePointerDown(e); }, { passive: false });
+    window.addEventListener('touchmove', e => { if (isDragging) { e.preventDefault(); handlePointerMove(e); } }, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    // --- UIボタン ---
+    function setInputMode(m) {
+      inputMode = m;
+      document.getElementById('mode-select').classList.toggle('tac-btn-active', m === 'select');
+      document.getElementById('mode-move').classList.toggle('tac-btn-active', m === 'move');
+    }
+    document.getElementById('mode-select').addEventListener('click', () => setInputMode('select'));
+    document.getElementById('mode-move').addEventListener('click', () => setInputMode('move'));
+    document.getElementById('btn-select-all').addEventListener('click', () => {
+      let c = 0;
+      units.forEach(u => { if (u.team === playerTeam) { u.selected = true; c++; } });
+      showToast(`全軍（${c} ユニット）を選択`);
+    });
+
+    // クイック進軍（拠点A/B/C）
+    function sendSelectedToFlag(flagIndex) {
+      const f = flags[flagIndex];
+      if (!f) return;
+      let hasSelected = units.some(u => u.team === playerTeam && u.selected);
+      if (!hasSelected) {
+        units.forEach(u => { if (u.team === playerTeam) u.selected = true; });
+      }
+      issueMoveOrder(f.x, f.y);
+      showToast(`部隊を拠点 ${f.id} へ進軍！`);
+    }
+    document.getElementById('btn-go-a').addEventListener('click', () => sendSelectedToFlag(0));
+    document.getElementById('btn-go-b').addEventListener('click', () => sendSelectedToFlag(1));
+    document.getElementById('btn-go-c').addEventListener('click', () => sendSelectedToFlag(2));
+
+    document.getElementById('buy-infantry').addEventListener('click', () => {
+      const hq = playerTeam === 'blue' ? BLUE_HQ : RED_HQ;
+      if (playerTeam === 'blue') {
+        if (bluePoints < 30) return;
+        sfx.init(); bluePoints -= 30;
+        spawnSquad('blue', 'infantry', hq.x, hq.y + rand(-40, 40), 60, 44);
+        showToast('歩兵大隊（60名）が司令部に到着！');
+      } else {
+        if (redPoints < 40) return;
+        sfx.init(); redPoints -= 40;
+        spawnSquad('red', 'infantry', hq.x, hq.y + rand(-40, 40), 18, 32);
+        showToast('歩兵小隊（18名）が司令部に到着！');
+      }
+      sfx.playOrder();
+      updateUI();
+    });
+
+    document.getElementById('buy-at').addEventListener('click', () => {
+      const hq = playerTeam === 'blue' ? BLUE_HQ : RED_HQ;
+      if (playerTeam === 'blue') {
+        if (bluePoints < 50) return;
+        sfx.init(); bluePoints -= 50;
+        spawnSquad('blue', 'at', hq.x, hq.y + rand(-25, 25), 12, 26);
+        showToast('対戦車ライフル班（12名）が司令部に到着');
+      } else {
+        if (redPoints < 55) return;
+        sfx.init(); redPoints -= 55;
+        spawnSquad('red', 'at', hq.x, hq.y + rand(-25, 25), 8, 24);
+        showToast('パンツァーシュレック班（8名）が司令部に到着');
+      }
+      sfx.playOrder();
+      updateUI();
+    });
+
+    document.getElementById('buy-tank').addEventListener('click', () => {
+      const hq = playerTeam === 'blue' ? BLUE_HQ : RED_HQ;
+      if (playerTeam === 'blue') {
+        if (bluePoints < 90) return;
+        sfx.init(); bluePoints -= 90;
+        createUnit('blue', 'tank', hq.x, hq.y + rand(-30, 30));
+        showToast('T-34 中戦車が司令部に到着！');
+      } else {
+        if (redPoints < 90) return;
+        sfx.init(); redPoints -= 90;
+        createUnit('red', 'tank', hq.x, hq.y + rand(-30, 30));
+        showToast('IV号戦車が司令部に到着！');
+      }
+      sfx.playOrder();
+      updateUI();
+    });
+
+    document.getElementById('buy-is2').addEventListener('click', () => {
+      const hq = playerTeam === 'blue' ? BLUE_HQ : RED_HQ;
+      if (playerTeam === 'blue') {
+        if (bluePoints < 160) return;
+        sfx.init(); bluePoints -= 160;
+        createUnit('blue', 'is2', hq.x, hq.y + rand(-30, 30));
+        showToast('IS-2 重戦車が司令部に到着！');
+      } else {
+        if (redPoints < 150) return;
+        sfx.init(); redPoints -= 150;
+        createUnit('red', 'tiger', hq.x, hq.y + rand(-30, 30));
+        showToast('ティーガー重戦車が司令部に到着！');
+      }
+      sfx.playOrder();
+      updateUI();
+    });
+
+    document.getElementById('buy-artillery').addEventListener('click', () => {
+      const myPts = playerTeam === 'blue' ? bluePoints : redPoints;
+      if (myPts < 100) return;
+      sfx.init();
+      setInputMode('artillery');
+      showToast('砲撃目標地点をタップ/クリックしてください');
+    });
+
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      paused = !paused;
+      document.getElementById('btn-pause').textContent = paused ? '再開' : '停止';
+    });
+
+    document.getElementById('btn-speed').addEventListener('click', () => {
+      gameSpeed = gameSpeed === 1 ? 2 : 1;
+      document.getElementById('btn-speed').textContent = `${gameSpeed}x`;
+    });
+
+    document.getElementById('btn-newmap').addEventListener('click', () => {
+      initMatch();
+      showToast('新しい市街地マップを生成しました');
+    });
+
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      sfx.muted = !sfx.muted;
+      document.getElementById('btn-mute').textContent = sfx.muted ? '音OFF' : '音ON';
+    });
+
+    // 陣営選択
+    document.getElementById('pick-soviet').addEventListener('click', () => {
+      playerTeam = 'blue';
+      document.getElementById('pick-soviet').classList.add('tac-btn-active');
+      document.getElementById('pick-german').classList.remove('tac-btn-active');
+      applyFactionUI();
+    });
+
+    document.getElementById('pick-german').addEventListener('click', () => {
+      playerTeam = 'red';
+      document.getElementById('pick-german').classList.add('tac-btn-active');
+      document.getElementById('pick-soviet').classList.remove('tac-btn-active');
+      applyFactionUI();
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      sfx.init();
+      document.getElementById('title-overlay').classList.add('hidden');
+      applyFactionUI();
+      initMatch();
+      gameState = 'playing';
+    });
+
+    document.getElementById('btn-retry').addEventListener('click', () => {
+      sfx.init();
+      initMatch();
+      gameState = 'playing';
+    });
+
+    // メインループ
+    let lastTime = performance.now();
+    let uiTick = 0;
+    function loop(now) {
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (!paused && gameState !== 'ended') {
+        update(rawDt * gameSpeed);
+        uiTick += rawDt;
+        if (uiTick >= 0.1) {
+          uiTick = 0;
+          updateUI();
+        }
+      }
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      applyFactionUI();
+      initMatch();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>
